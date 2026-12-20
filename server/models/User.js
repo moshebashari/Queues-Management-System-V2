@@ -24,18 +24,23 @@ module.exports = (s, DataTypes) => {
             type: DataTypes.STRING(20),
             allowNull: false,
         },
-        userName: {
+        username: {
             type: DataTypes.STRING(20),
-            allowNull: false,
+            allowNull: true,
         },
         phoneNumber: {
             allowNull: false,
             type: DataTypes.STRING(10),
         },
+        status: {
+            type: DataTypes.ENUM('pending', 'active'),
+            defaultValue: 'active',
+            allowNull: false
+        },
         role: {
             allowNull: false,
             type: DataTypes.STRING(10),
-            defaultValue: 'available',
+            defaultValue: 'client',
             validate: {
                 isIn: {
                     args: [ROLE_OPTIONS],
@@ -44,13 +49,22 @@ module.exports = (s, DataTypes) => {
             }
         },
         password: {
-            allowNull: false,
+            allowNull: true,
             type: DataTypes.STRING,
             set(value) {
                 const saltRounds = 10;
                 const hashedPassword = bcrypt.hashSync(value, saltRounds);
                 this.setDataValue('password', hashedPassword);
             }
+        },
+        inviteToken: {
+            allowNull: true,
+            type: DataTypes.STRING,
+            unique: true
+        },
+        inviteExpiresAt: {
+            allowNull: true,
+            type: DataTypes.DATE
         }
     }, {
         indexes: [
@@ -72,7 +86,17 @@ module.exports = (s, DataTypes) => {
             withPassword: { attributes: {} }
         },
         underscored: true,
-        tableName: 'users'
+        tableName: 'users',
+        validate: {
+            requireCredentialsUnlessPending() {
+                if (this.status !== 'pending') {
+                    if (!this.username || !this.password) {
+                        throw new Error('שם משתמש וסיסמה הם שדות חובה למשתמש פעיל');
+                    }
+                }
+            }
+        }
+
     })
 
     User.associate = (models) => {
@@ -80,7 +104,7 @@ module.exports = (s, DataTypes) => {
         User.hasMany(models.Appointment, { as: 'appointment', foreignKey: 'user_id', targetKey: 'id' });
         User.hasMany(models.EmployeeBlockage, { as: 'employeeBlockage', foreignKey: 'user_id', targetKey: 'id' });
         User.hasOne(models.Permissions, { as: 'permissions', foreignKey: 'user_id', targetKey: 'id' });
-        User.hasOne(models.Employee, { as: 'employee', foreignKey: 'user_id', targetKey: 'id' });
+        User.hasOne(models.Employee, { as: 'employee', foreignKey: 'id', targetKey: 'id' });
     }
 
     return User

@@ -1,30 +1,120 @@
-# POST   http://localhost:3000/550e8400-e29b-41d4-a716-446655440000/api/auth/login
+# POST   http://localhost:3000/e0731242-0680-447b-ad04-71241aa78f1c/api/auth/login
 @baseUrl = http://localhost:3000/
 
 # @name loginRequest
-POST {{baseUrl}}550e8400-e29b-41d4-a716-446655440000/api/auth/login
+# POST {{baseUrl}}e0731242-0680-447b-ad04-71241aa78f1c/api/auth/login
+# POST {{baseUrl}}fe5213e9-bfd0-4919-8bf3-9377b8eaa1ba/api/auth/login
+# Content-Type: application/json
+
+# {
+#     "identification": "amit_shaked",
+#     "password": "1234"
+# }
+
+# ###
+# @authToken = {{loginRequest.response.body.token}}
+
+# POST {{baseUrl}}fe5213e9-bfd0-4919-8bf3-9377b8eaa1ba/api/auth/active-account?inviteToken=2967f866af1e4412585b765b3d849adb7120e2d6368b9fe064ff3fcec67bdb95
+# Content-Type: application/json
+
+# {
+#     "username": "yossi_cohen",
+#     "password": "1234"
+# }
+
+POST  {{baseUrl}}fe5213e9-bfd0-4919-8bf3-9377b8eaa1ba/api/auth/signup
 Content-Type: application/json
 
 {
-    "identification": "ido_tsadok",
-    "password": "1234"
+    "fullName": "משה בשארי",
+    "username": "moba345",
+    "phoneNumber": "0552802426",
+    "password": "1234",
+    "role": "client"
 }
 
-###
-@authToken = {{loginRequest.response.body.token}}
 
-PATCH http://localhost:3000/api/employee/change-shift-hours?employeeId=2
-Content-Type: application/json
-Authorization: Bearer {{authToken}}
+# GET {{baseUrl}}fe5213e9-bfd0-4919-8bf3-9377b8eaa1ba/api/auth/verify-token?inviteToken=2967f866af1e4412585b765b3d849adb7120e2d6368b9fe064ff3fcec67bdb95
+# Content-Type: application/json
 
 
-{
-  "dayOfWeek": 4, 
-  "startTime": "09:00:00", 
-  "endTime": "16:00:00", 
-  "effectiveDate":  "2026-05-17T03:00:00Z",
-  "breaks" : [{"startTime": "14:00:00", "endTime": "15:00:00"}]
-}
+# PATCH  {{baseUrl}}fe5213e9-bfd0-4919-8bf3-9377b8eaa1ba/api/admin/create-employee
+# Content-Type: application/json
+# Authorization: Bearer {{authToken}}
+
+# {
+#     "userData": {
+#         "fullName": "יוסי כהן",
+#         "phoneNumber": "0524612327",
+#         "role": "employee"
+#     },
+#     "empData": {
+#         "name": "יוסי כהן",
+#         "contactPhone": "0524612327"
+#     }
+# }
+
+
+# PATCH  {{baseUrl}}fe5213e9-bfd0-4919-8bf3-9377b8eaa1ba/api/admin/update-business-settings
+# Content-Type: application/json
+# Authorization: Bearer {{authToken}}
+
+# {
+#     "reminderTime": "customer_choice",
+#     "notificationChannel": ["sms", "voice_call"]
+# }
+
+
+# POST {{baseUrl}}fe5213e9-bfd0-4919-8bf3-9377b8eaa1ba/api/auth/change-password
+# Content-Type: application/json
+# Authorization: Bearer {{authToken}}
+
+# {
+#     "oldPassword": "1235",
+#     "newPassword": "1234"
+# }
+
+# PATCH {{baseUrl}}api/user/get-user-details
+# Content-Type: application/json
+# Authorization: Bearer {{authToken}}
+
+# {
+#   "fullName": "ניר חסון",
+#   "empData": {
+#     "name": "ניר חסון"
+#   }
+# }
+
+
+# PATCH {{baseUrl}}api/employee/change-employee-details?employeeId=8
+# Content-Type: application/json
+# Authorization: Bearer {{authToken}}
+
+# {
+#   "contactPhone": "0557829765"
+# }
+
+# PATCH {{baseUrl}}api/employee/change-booking-window?employeeId=2
+# Content-Type: application/json
+# Authorization: Bearer {{authToken}}
+
+# {
+#   "bookingWindow" : {"unit": "week", "amount": 2}
+# }
+
+  # "effectiveDate": "2026-06-03T00:00:00.000Z"
+# PATCH http://localhost:3000/api/employee/change-shift-hours?employeeId=2
+# Content-Type: application/json
+# Authorization: Bearer {{authToken}}
+
+
+# {
+#   "dayOfWeek": 4, 
+#   "startTime": "09:00:00", 
+#   "endTime": "16:00:00", 
+#   "effectiveDate":  "2026-05-17T03:00:00Z",
+#   "breaks" : [{"startTime": "14:00:00", "endTime": "15:00:00"}]
+# }
 
 # PATCH http://localhost:3000/api/appointments/block?employeeId=1
 # Content-Type: application/json

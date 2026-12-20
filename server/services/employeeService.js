@@ -1,10 +1,14 @@
-const { Op } = require('sequelize');
-const { Shift, Break, EmployeeConfigs, Appointment, User, sequelize } = require('../models');
-const { generateSlotsPerDay, isJewishHolidayPerDate, getdifferenceSlots, convertDateAndHourToUtcDate } = require('../utils/utils');
+const { Op, where } = require('sequelize');
+const { Shift, Break, Employee, EmployeeConfigs, Appointment, PendingEmployeeConfigs, User, sequelize } = require('../models');
+const { generateSlotsPerDay, isJewishHolidayPerDate, getdifferenceSlots, convertDateAndHourToUtcDate, checkDistantAppWinPerDate } = require('../utils/utils');
 const { DateTime } = require('luxon');
+const { generateSlotPerEmployee } = require('../utils/generateSlots');
 
+const currentDate = new Date("2026-05-17T00:00:00");
 
-const findEndDate = async (employeeId) => {
+const findEndDate = async (employeeId, options = {}) => {
+
+    const { transaction } = options;
 
     const endDate = await Appointment.findOne({
         where: {
@@ -16,7 +20,8 @@ const findEndDate = async (employeeId) => {
         },
         raw: true,
         attributes: ['appointment_date_time'],
-        order: [['appointment_date_time', 'DESC']]
+        order: [['appointment_date_time', 'DESC']],
+        transaction
     })
 
     console.log(endDate)
@@ -222,8 +227,6 @@ const changeShiftHoursAndAddOrRemoveApps = async (businessId, employeeId, newShi
     try {
         const { newSlotsDiff, oldSlotsDiffArr, conflictsSlots } = await generateSlotsForShiftChanges(businessId, employeeId, newShift)
 
-        console.log(conflictsSlots)
-
         if (firstTime && conflictsSlots.length > 0) {
             return { returnType: "conflict", message: "נמצאו תורים תפוסים בזמני השינוי", data: conflictsSlots }
         }
@@ -262,7 +265,10 @@ const changeShiftHoursAndAddOrRemoveApps = async (businessId, employeeId, newShi
         const effectiveDate = newShift.effectiveDate.split('T')[0];
         const todayDate = new Date().toISOString().split('T')[0];
         if (effectiveDate <= todayDate) {
-            await changeShiftHoursOnTable(employeeId, newShift, {transaction: t})
+            await changeShiftHoursOnTable(employeeId, newShift, { transaction: t })
+        }
+        else {
+            await addPendingEmployeeConfig(employeeId, "shiftChange", newShift, newShift.effectiveDate, { transaction: t })
         }
 
         await t.commit();
@@ -273,9 +279,10 @@ const changeShiftHoursAndAddOrRemoveApps = async (businessId, employeeId, newShi
         throw err
     }
 }
+
 const changeShiftHoursOnTable = async (employeeId, newShift, options = {}) => {
 
-    const {transaction} = options;
+    const { transaction } = options;
     const shift = await Shift.findOne({
         where: {
             employeeId,
@@ -312,10 +319,330 @@ const changeShiftHoursOnTable = async (employeeId, newShift, options = {}) => {
     }
 }
 
+const checkAppointmentDurationChange = async (employeeId, newAppDur) => {
+    const appDur = await EmployeeConfigs.findOne({
+        where: { employeeId },
+        attributes: ['appointment_duration'],
+        raw: true
+    })
+
+    const isAppDurChange = appDur && appDur.appointment_duration !== newAppDur.duration;
+
+    const appDurPending = await PendingEmployeeConfigs.findOne({
+        where: {
+            employeeId,
+            configName: "appointmentDurationChange",
+            effectiveDate: newAppDur.effectiveDate
+        },
+        attributes: ['config_value'],
+        raw: true
+    })
+
+    if (!appDurPending && isAppDurChange) return true;
+
+    const isPendingAppDurChange = appDurPending.config_value.duration !== newAppDur.duration
+
+    return isAppDurChange || isPendingAppDurChange
+}
+
+const changeAppointmentDuration = async (businessId, employeeId, newAppDur, firstTime = true, forceRemove = false) => {
+    const t = await sequelize.transaction();
+
+    try {
+        const startDate = newAppDur.effectiveDate ? new Date(newAppDur.effectiveDate) : new Date();
+        const endDate = await findEndDate(employeeId);
+
+        const conflictsSlots = await Appointment.findAll({
+            where: {
+                employeeId,
+                appointmentDateTime: {
+                    [Op.between]: [startDate, endDate]
+                },
+                status: "booked"
+            },
+            raw: true,
+            attributes: ['appointment_date_time', 'status', 'name', 'contact_phone', 'reminder_options'],
+            transaction: t
+        })
+
+        if (firstTime && conflictsSlots.length > 0) {
+            return { returnType: "conflict", message: "נמצאו תורים תפוסים בזמני השינוי", data: conflictsSlots }
+        }
+
+        if (!forceRemove && conflictsSlots.length > 0) {
+            const msgSuccess = true;
+
+            if (!msgSuccess) {
+                throw new Error("msgError");
+            }
+        }
+
+        await Appointment.destroy({
+            where: {
+                employeeId,
+                appointmentDateTime: {
+                    [Op.between]: [startDate, endDate]
+                }
+            },
+            transaction: t
+        })
+
+        const update = await EmployeeConfigs.update(
+            { appointmentDuration: newAppDur.duration },
+            {
+                where: { employeeId },
+                transaction: t
+            }
+        )
+        if (update.length !== 1) {
+            throw new Error("לא נמצאו הגדרות העובד")
+        }
+
+        const slots = await generateSlotPerEmployee(businessId, employeeId, startDate, endDate, newAppDur.duration, { transaction: t })
+        await Appointment.bulkCreate(slots, { transaction: t })
+
+        const effectiveDate = newAppDur.effectiveDate.split('T')[0];
+        const todayDate = new Date('2026-05-17T00:00:00Z').toISOString().split('T')[0];
+        if (effectiveDate <= todayDate) {
+            await updateEmployeeConfigs(employeeId, { appointmentDuration: newAppDur.duration });
+        }
+        else {
+            const configValue = { duration: newAppDur.duration }
+            await addPendingEmployeeConfig(employeeId, "appointmentDurationChange", configValue, newAppDur.effectiveDate, { transaction: t })
+        }
+
+        await t.commit();
+        return { returnType: "modifiedAppDur", message: "השינויים נקלטו בהצלחה", data: newAppDur }
+    } catch (err) {
+        await t.rollback()
+        console.error('Failed to apply appintment duration changes:', err);
+        throw err
+    }
+}
+
+const updateEmployeeConfigs = async (employeeId, updateDate, options = {}) => {
+    const { transaction } = options
+    try {
+        const [update] = await EmployeeConfigs.update(updateDate, {
+            where: { employeeId },
+            transaction
+        })
+
+        if (update !== 1) {
+            throw new Error("הגדרות העובד לא נמצאו")
+        }
+    } catch (err) {
+        throw err
+    }
+}
+
+const addPendingEmployeeConfig = async (employeeId, configName, configValue, effectiveDate, options = {}) => {
+    const { transaction } = options
+
+    const sameConfigDate = await PendingEmployeeConfigs.findOne({
+        where: {
+            employeeId,
+            configName,
+            effectiveDate
+        },
+        transaction
+    })
+
+    if (sameConfigDate) {
+        await sameConfigDate.update({ configValue }, { transaction })
+        return
+    }
+    await PendingEmployeeConfigs.create({
+        employeeId,
+        configName,
+        configValue,
+        effectiveDate,
+    }, { transaction })
+
+    return
+}
+
+const checkBookingWindowChange = async (employeeId, newBookingWin) => {
+    const bookingWin = await EmployeeConfigs.findOne({
+        where: { employeeId },
+        attributes: ['booking_window'],
+        raw: true
+    })
+
+    const { unit, amount } = newBookingWin.bookingWindow;
+
+    if (!bookingWin) {
+        throw new Error("הגדרות עובד לא נמצאו")
+    }
+
+    const isBookingWinChange = unit !== bookingWin.booking_window.unit || amount !== bookingWin.booking_window.amount;
+
+    // const pendingBookingWin = await PendingEmployeeConfigs.findOne({
+    //     where: {
+    //         employeeId,
+    //         configName: "bookingWindowChange",
+    //         effectiveDate: newBookingWin.effectiveDate
+    //     },
+    //     attributes: ['config_value'],
+    //     raw: true
+    // })
+
+    // if (!pendingBookingWin && isBookingWinChange) return true;
+
+    // const isPendingBookingWinChange = unit !== pendingBookingWin.config_value.bookingWindow.unit || amount !== pendingBookingWin.config_value.bookingWindow.amount;
+
+    // return isBookingWinChange || isPendingBookingWinChange
+
+    return isBookingWinChange
+}
+
+const changeBookingWindow = async (businessId, employeeId, newBookingWin, firstTime = true, forceRemove = false) => {
+    const t = await sequelize.transaction();
+
+    // const effectiveDate = newBookingWin.effectiveDate.split('T')[0];
+    // const todayDate = currentDate.toISOString().split('T')[0];
+
+    const bookingWinEnd = newBookingWin.effectiveDate ? new Date(newBookingWin.effectiveDate) : checkDistantAppWinPerDate(currentDate, newBookingWin.bookingWindow)
+    bookingWinEnd.setUTCHours(23, 59, 59, 999);
+    const bookingWinEndDate = bookingWinEnd.toISOString().split('T')[0];
+    try {
+        const endDate = await findEndDate(employeeId, { transaction: t });
+        const endDateDate = endDate.toISOString().split('T')[0];
+        if (bookingWinEndDate > endDateDate) {
+            const startDate = new Date(endDate)
+            startDate.setUTCDate(endDate.getUTCDate() + 1)
+            startDate.setUTCHours(0, 0, 0, 0);
+
+            const intervalMinutes = await EmployeeConfigs.findOne({
+                where: { employeeId },
+                raw: true,
+                attributes: ['appointment_duration'],
+                transaction: t
+            })
+
+            if (!intervalMinutes) throw new Error("הגדרות עובד לא נמצאו")
+            const slots = await generateSlotPerEmployee(businessId, employeeId, startDate, bookingWinEnd, intervalMinutes.appointment_duration, { transaction: t });
+            // console.log(slots)
+            await Appointment.bulkCreate(slots, { transaction: t })
+        }
+        else if (bookingWinEndDate < endDateDate) {
+            const startDate = new Date(bookingWinEnd);
+            startDate.setUTCDate(bookingWinEnd.getUTCDate() + 1);
+            startDate.setUTCHours(0, 0, 0, 0)
+            const conflictsSlots = await Appointment.findAll({
+                where: {
+                    employeeId,
+                    status: "booked",
+                    appointmentDateTime: {
+                        [Op.between]: [startDate, endDate]
+                    }
+                },
+                attributes: ['appointment_date_time', 'status', 'name', 'contact_phone', 'reminder_options'],
+                raw: true,
+                transaction: t
+            })
+
+            if (firstTime && conflictsSlots.length > 0) {
+                return { returnType: "conflict", message: "נמצאו תורים תפוסים בזמני השינוי", data: conflictsSlots }
+            }
+
+            if (!forceRemove && conflictsSlots.length > 0) {
+                const msgSuccess = true;
+
+                if (!msgSuccess) {
+                    throw new Error("msgError");
+                }
+            }
+
+            await Appointment.destroy({
+                where: {
+                    employeeId,
+                    appointmentDateTime: {
+                        [Op.between]: [startDate, endDate]
+                    }
+                },
+                transaction: t
+            })
+        }
+
+        await updateEmployeeConfigs(employeeId, { bookingWindow: newBookingWin.bookingWindow }, { transaction: t });
+
+        // if (effectiveDate <= todayDate) {
+        //     await updateEmployeeConfigs(employeeId, { bookingWindow: newBookingWin.bookingWindow }, {transaction: t});
+        // }
+        // else {
+        //     await addPendingEmployeeConfig(employeeId, "bookingWindowChange", newBookingWin.bookingWindow, newBookingWin.effectiveDate, { transaction: t })
+        // }
+
+        await t.commit();
+        return { returnType: "modifiedBookingWin", message: "השינויים נקלטו בהצלחה", data: newBookingWin }
+    } catch (err) {
+        await t.rollback()
+        console.error('Failed to apply booking window changes:', err);
+        throw err
+    }
+}
+
+const changeEmployeeDetalis = async (employeeId, updateDate, options = {}) => {
+
+    const {transaction} = options;
+    try {
+        const [affectedRows] = await Employee.update(updateDate, {
+            where: { id: employeeId }, transaction
+        })
+
+        if (affectedRows === 0) {
+            const error = new Error("הספר לא נמצא");
+            error.statusCode = 422;
+            throw error;
+        }
+
+        const upadtedRow = await Employee.findOne({
+            where: {id: employeeId}, 
+            raw: true, 
+            attributes: ['name', 'employee_num', 'contact_phone', 'employee_code'],
+            transaction
+        })
+        return { message: "השינויים נקלטו בהצלחה", data: upadtedRow }
+
+    } catch (err) { 
+        const error = new Error()
+        if (err.name === 'SequelizeUniqueConstraintError' || err.name === "UniqueConstraintError") {
+            const failedIndex = err.errors[0]?.path;
+            error.statusCode = 409
+            if (failedIndex === 'business_employee_num_idx') {
+                error.message = "מספר עובד זה כבר תפוס";
+            }
+            else if (failedIndex === 'business_name_idx') {
+                error.message = 'שם זה כבר תפוס'
+            }
+            else if (failedIndex === 'business_phone_idx') {
+                error.message = 'מספר טלפון זה כבר תפוס'
+            }
+            else if (failedIndex === 'business_employee_code_idx') {
+                error.message = "קוד ספר זה כבר תפוס"
+            }
+            else {
+                error.message = err.message;
+            }
+        } else {
+            error.message = err.message;
+            console.log(error.message)
+            error.statusCode ? error.statusCode : error.statusCode = 500;
+        }
+        throw error
+    }
+}
+
 module.exports = {
     checkShiftAndBreaksChanges,
-    // checkConflictsForShift,
     findEndDate,
     changeShiftHoursAndAddOrRemoveApps,
-    generateSlotsForShiftChanges
+    generateSlotsForShiftChanges,
+    checkAppointmentDurationChange,
+    changeAppointmentDuration,
+    updateEmployeeConfigs,
+    checkBookingWindowChange,
+    changeBookingWindow,
+    changeEmployeeDetalis
 }

@@ -27,16 +27,20 @@ module.exports = (s, DataTypes) => {
         },
         ivrPhone: {
             type: DataTypes.STRING(10),
+        },
+        address: {
+            allowNull: false,
+            type: DataTypes.STRING,
         }
 
     }, {
-        validate: {
-            atleastOne() {
-                if (!this.whatsappPhone && !this.voicePhone) {
-                    throw new Error('At least one of the following fields is required: whatsappPhone or voicePhone')
-                }
-            }
-        },
+        // validate: {
+        //     atleastOne() {
+        //         if (!this.whatsappPhone && !this.voicePhone) {
+        //             throw new Error('At least one of the following fields is required: whatsappPhone or voicePhone')
+        //         }
+        //     }
+        // },
         underscored: true,
         tableName: 'business_shops'
     })

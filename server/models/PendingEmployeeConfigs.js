@@ -47,5 +47,9 @@ module.exports = (s, DataTypes) => {
 
     })
 
+    PendingEmployeeConfigs.associate = (models) => {
+        PendingEmployeeConfigs.belongsTo(models.Employee, { as: 'employee', foreignKey: 'employee_id' });
+    }
+
     return PendingEmployeeConfigs
 }

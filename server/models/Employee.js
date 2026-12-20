@@ -40,7 +40,6 @@ module.exports = (s, DataTypes) => {
         contactPhone: {
             allowNull: false,
             type: DataTypes.STRING(10),
-            unique: true,
         },
         employeeCode: {
             allowNull: false,
@@ -51,7 +50,8 @@ module.exports = (s, DataTypes) => {
         indexes: [
             {
                 unique: true,
-                fields: ['business_id', 'empolyee_num']
+                fields: ['business_id', 'employee_num'],
+                name: "business_employee_num_idx",
             },
             {
                 unique: true,
@@ -66,7 +66,7 @@ module.exports = (s, DataTypes) => {
             {
                 unique: true,
                 fields: ['business_id', 'employee_code'],
-                name: 'uk_business_employee_code'
+                name: 'business_employee_code_idx'
             }
         ],
         underscored: true,
@@ -75,10 +75,11 @@ module.exports = (s, DataTypes) => {
 
     Employee.associate = (models) => {
         Employee.belongsTo(models.BusinessShop, { as: 'businessShop', foreignKey: 'business_id' });
-        Employee.belongsTo(models.User, { as: 'user', foreignKey: 'user_id' })
+        Employee.belongsTo(models.User, { as: 'user', foreignKey: 'id' })
         Employee.hasMany(models.Appointment, { as: 'appointment', foreignKey: 'employee_id', targetKey: 'id' });
         Employee.hasMany(models.Shift, { as: 'shift', foreignKey: 'employee_id', targetKey: 'id' });
         Employee.hasMany(models.Break, { as: 'break', foreignKey: 'employee_id', targetKey: 'id' });
+        Employee.hasMany(models.PendingEmployeeConfigs, { as: 'pendingEmployeeConfigs', foreignKey: 'employee_id', targetKey: 'id' });
         Employee.hasOne(models.EmployeeConfigs, { as: 'employeeConfigs', foreignKey: 'employee_id', targetKey: 'id' });
 
     }

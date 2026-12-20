@@ -3,7 +3,7 @@ const http = require('http');
 // const { Server } = require("channel.io");
 const path = require('path'); // מודול מובנה לניהול נתיבים
 const { getBusinessDataByPhoneNum, getEmployeesByBusinessId, getAppointments, createNewAppointment, updateAppointment, accessAppointmentByBookingCode, updateAppointmentDateTime, getEmployeesSameAppoinment, updateAppointmentEmployee, getClosestAppointment, bookAppointment, lockAppointment, updateExtensions, cancelAppointment } = require('./utils/DBFanctionsIVR');
-const { messageReturnMenu, convertStrDateToDate, checkEmployeesAppointmentWindow, bulidShiftsArr, allAvaliableApponintments, convertNumbersToHour, checkAvaliablesHours, processSomeInputs, allAvaliableApponintments2, checkdistantAppointmentWindow, formatToMySQLDateTime, selectDateTimeByCode, playPlaylist, stopPlaylist, playPlaylistSip, convertDataToAudioFiles, allJewishHolidaysPerMonth, isJewishHolidayPerDate, generateUtcTimesForDayOfWeek } = require('./utils/utils');
+const { messageReturnMenu, convertStrDateToDate, checkEmployeesAppointmentWindow, bulidShiftsArr, allAvaliableApponintments, convertNumbersToHour, checkAvaliablesHours, processSomeInputs, allAvaliableApponintments2, checkdistantAppointmentWindow, formatToMySQLDateTime, selectDateTimeByCode, playPlaylist, stopPlaylist, playPlaylistSip, convertDataToAudioFiles, allJewishHolidaysPerMonth, isJewishHolidayPerDate, generateUtcTimesForDayOfWeek, checkDistantAppWinPerDate, checkDistantAppWinPerDateBackwards } = require('./utils/utils');
 // const { emit } = require('cluster');
 const moment = require('moment-timezone');
 const { sequelize } = require('./utils/database');
@@ -15,13 +15,15 @@ const audioFolderPath = path.join(__dirname, '..', 'audio_files');
 require('dotenv').config(); // טוען את משתני הסביבה מקובץ .env
 const ari = require('ari-client');
 const { all } = require('axios');
-const { generateSlots } = require('./utils/generateSlots');
+const { generateSlots, generateSlotPerEmployee } = require('./utils/generateSlots');
 const { getNoAvaliablesDaysOfMonth, getDailyAppointments, getAllBusinessUUIDAndNames } = require('./utils/DBFunctionsWeb');
 // const { channel } = require('diagnostics_channel');
 const HomePageRoutes = require('./routes/Home');
 const AppointmentRoutes = require('./routes/Appointment');
 const EmployeeRoutes = require('./routes/Employee');
 const AuthRoutes = require('./routes/Auth');
+const UserRoutes = require('./routes/User');
+const AdminRoutes = require('./routes/Admin');
 const { checkShiftAndBreaksChanges, checkConflictsForShift, generateSlotsForShiftChanges } = require('./services/employeeService');
 // const AppPageRoutes = require('./routes/Appointment');
 
@@ -34,42 +36,50 @@ app.use(express.json());
 app.use(HomePageRoutes);
 app.use('/api/appointments', AppointmentRoutes);
 app.use('/api/employee', EmployeeRoutes)
+app.use('/api/user', UserRoutes)
 app.use('/:uuid/api/auth', AuthRoutes);
+app.use('/:uuid/api/admin', AdminRoutes)
 
-// app.get('/', async (req, res) => {
-//     // const allJewishHolidays = allJewishHolidaysPerMonth(5787, 7, true);
-//     // console.log(allJewishHolidays);
-//     // console.log(new Date('2026-05-19T10:12:00'));
-//     // const date = new Date(2026, 8, 13);
-//     // console.log(isJewishHolidayPerDate(date)) 
-//     // await getNoAvaliablesDaysOfMonth(0, 2026, 5);
-//     // const date = '2026-05-19';
-//     // await getDailyAppointments({ businessId: 1, date, userRole: 'admin' });
-//     // await getAllBusinessUUIDAndNames();
-//     // const ranges = [
-//     //     {type: 'shift', startTime: '08:00:00', endTime: '09:00:00'},
-//     //     {type:'break', startTime: '12:00:00', endTime: '14:00:00'}
-//     // ]
-//     const breaks = [{startTime: '12:00:00', endTime: '13:00:00', type: 'break_1'}, {startTime: '14:00:00', endTime: '15:00:00', type: "break_2"}];
-//     const changeDefinitions = {
-//         shift_start: {effectiveDate: new Date(2026, 11, 24)},
-//         shift_end: {effectiveDate: new Date(2026, 11, 17)},
-//         break_1: {effectiveDate: new Date(2026, 11, 31)},
-//         break_2: {effectiveDate: new Date(2026, 11, 24)}
-//     }
-//     const newShift = {dayOfWeek: 4, startTime: '09:00:00', endTime: '16:00:00', breaks, effectiveDate:  new Date('2026-05-17T03:00:00Z') }
-//     const startDate = new Date('2026-05-17T03:00:00Z');
-//     const endDate = new Date('2026-05-31T23:59:59Z');
-//     const slots = await generateSlotsForShiftChanges(1, 2, newShift)
-//     // console.log(slots);
-//     // const ranges = await checkShiftAndBreaksChanges(2, newShift);
-//     // // console.log(ranges);
-//     // const utcRanges = generateUtcTimesForDayOfWeek('2026-05-31', 0, ranges, changeDefinitions);
-//     // console.log(utcRanges);
-//     // await checkConflictsForShift(2, utcRanges);
-//     // res.send('success')
-//     res.json({result: slots})
-// })
+app.get('/', async (req, res) => {
+    // const allJewishHolidays = allJewishHolidaysPerMonth(5787, 7, true);
+    // console.log(allJewishHolidays);
+    // console.log(new Date('2026-05-19T10:12:00'));
+    // const date = new Date(2026, 8, 13);
+    // console.log(isJewishHolidayPerDate(date)) 
+    // await getNoAvaliablesDaysOfMonth(0, 2026, 5);
+    // const date = '2026-05-19';
+    // await getDailyAppointments({ businessId: 1, date, userRole: 'admin' });
+    // await getAllBusinessUUIDAndNames();
+    // const ranges = [
+    //     {type: 'shift', startTime: '08:00:00', endTime: '09:00:00'},
+    //     {type:'break', startTime: '12:00:00', endTime: '14:00:00'}
+    // ]
+    // const breaks = [{startTime: '12:00:00', endTime: '13:00:00', type: 'break_1'}, {startTime: '14:00:00', endTime: '15:00:00', type: "break_2"}];
+    // const changeDefinitions = {
+    //     shift_start: {effectiveDate: new Date(2026, 11, 24)},
+    //     shift_end: {effectiveDate: new Date(2026, 11, 17)},
+    //     break_1: {effectiveDate: new Date(2026, 11, 31)},
+    //     break_2: {effectiveDate: new Date(2026, 11, 24)}
+    // }
+    // const newShift = {dayOfWeek: 4, startTime: '09:00:00', endTime: '16:00:00', breaks, effectiveDate:  new Date('2026-05-17T03:00:00Z') }
+    // const startDate = new Date('2026-05-28T03:00:00Z');
+    // const endDate = new Date('2026-06-02T23:59:59Z');
+    // const slots = await generateSlotsForShiftChanges(1, 2, newShift)
+    // console.log(slots);
+    // const ranges = await checkShiftAndBreaksChanges(2, newShift);
+    // // console.log(ranges);
+    // const utcRanges = generateUtcTimesForDayOfWeek('2026-05-31', 0, ranges, changeDefinitions);
+    // console.log(utcRanges);
+    // await checkConflictsForShift(2, utcRanges);
+    // const slots = await generateSlotPerEmployee(1, 2, startDate, endDate, 20)
+    // const appWin = { unit: "week", amount: 0 };
+    // const firstDate = checkDistantAppWinPerDate(startDate, appWin);
+    // console.log("first date", firstDate);
+    // const secDate = checkDistantAppWinPerDateBackwards(firstDate, appWin);
+    // console.log("second date", secDate);
+    // res.send('success')
+    // res.json({result: slots})
+})
 
 
 app.listen(PORT, '0.0.0.0', async function () {

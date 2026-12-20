@@ -315,7 +315,7 @@ const createNewAppointment = async (appointmentData, transaction) => {
         console.log('Appointment created successfully')
         return true;
     } catch (err) {
-        if (err.name === 'SequelizeUniqueConstraintError') {
+        if (err.name === 'SequelizeUniqueConstraintError' || err.name === "UniqueConstraintError") {
             const failedIndex = err.errors[0]?.path;
             if (failedIndex === 'idx_employee_date_active') {
                 console.error('The employee already booked on this date time');

@@ -1,30 +1,38 @@
 const jwt = require('jsonwebtoken');
 const { Employee, Permission, Appointment } = require('../models')
 
-const requireAuth = (req, res, next) => {
-    const authHeader = req.headers.authorization;
 
-    if (!authHeader || !authHeader.startWith('bearer ')) {
-        return res.status(401).json({ error: "גישה נדחתה: לא סופק טוקן אימות" });
-    }
+const requireAuth = () => {
+    return async (req, res, next) => {
+        const authHeader = req.headers.authorization;
+        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+            return res.status(401).json({ error: "גישה נדחתה: לא סופק טוקן אימות" });
+        }
 
-    const token = authHeader.split(' ')[1];
+        const token = authHeader.split(' ')[1];
 
-    try {
-        const decode = jwt.verify(token, process.env.JWT_SECRET);
+        try {
+            const decode = jwt.verify(token, process.env.JWT_SECRET);
 
-        req.currentUser = {
-            id: decode.id,
-            userName: decode.userName,
-            fullName: decode.fullName,
-            role: decode.role
-        };
+            req.currentUser = {
+                id: decode.id,
+                userName: decode.userName,
+                fullName: decode.fullName,
+                role: decode.role
+            };
 
-        return next();
-    } catch (err) {
-        return res.status(401).json({ error: 'טוקן לא תקף או שפג תוקפו' });
+            return next();
+        } catch (err) {
+            return res.status(401).json({ error: 'טוקן לא תקף או שפג תוקפו' });
+        }
     }
 }
+
+/*
+    type of requiredPermission: 
+    canUpdateOthers, canCancelOthers, canBlockOthers, sameEmployee, adminOnly
+
+*/
 
 const requirePermission = (requiredPermission) => {
     return async (req, res, next) => {
@@ -55,6 +63,10 @@ const requirePermission = (requiredPermission) => {
             return next();
         }
 
+        if (requiredPermission === "adminOnly") {
+            return res.status(403).json({ error: 'פעולה אסורה: אין לך הרשאות ניהול' });
+        }
+
         if (role === 'client') {
             return res.status(403).json({ error: 'פעולה אסורה: אין לך הרשאות ניהול' });
         }
@@ -64,10 +76,13 @@ const requirePermission = (requiredPermission) => {
                 return next()
             }
 
+            if (requiredPermission === "sameEmployee") {
+                return res.status(403).json({ error: 'פעולה אסורה: אין לך הרשאת ניהול על עובדים אחרים' });
+            }
             try {
                 const permissions = await Permission.findOne({ where: { userId } })
                 if (!permissions || !permissions[requiredPermission]) {
-                    return res.status(403).json({ error: 'פעולה אסורה: אין לך הרשאה לנהל תורים של עובדים אחרים' });
+                    return res.status(403).json({ error: 'פעולה אסורה: אין לך הרשאת ניהול על עובדים אחרים' });
                 }
 
                 return next();

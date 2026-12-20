@@ -28,7 +28,7 @@ module.exports = (s, DataTypes) => {
                 }
             }
         },
-        notifictionChannel: {
+        notificationChannel: {
             type: DataTypes.JSON,
             allowNull: false,
             defaultValue: ['none'],

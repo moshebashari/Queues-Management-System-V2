@@ -388,7 +388,31 @@ const checkDistantAppWinPerDate = (currentDate, appWin) => {
             day = currentDate.getDate() + appWin.amount * 7;
         }
         else {
-            day = currentDate.getDate() + 5 - currentDate.getDay();
+            day = currentDate.getDate() + 6 - currentDate.getDay();
+        }
+    }
+    else {
+        day = currentDate.getDate();
+    }
+
+    return new Date(year, month, day);
+}
+
+const checkDistantAppWinPerDateBackwards = (currentDate, appWin) => {
+    const year = appWin.unit === 'year' ? currentDate.getFullYear() - appWin.amount : currentDate.getFullYear();
+    const month = appWin.unit === 'month' ? currentDate.getMonth() - appWin.amount : currentDate.getMonth();
+    // const day = appWin.unit === 'day' || appWin.unit === 'week' ? appWin.unit === 'day' ? currentDate.getDate() + appWin.amount : currentDate.getDate() + appWin.amount * 7 : currentDate.getDate();
+
+    let day = null;
+    if (appWin.unit === 'day') {
+        day = currentDate.getDate() - appWin.amount;
+    }
+    else if (appWin.unit === 'week') {
+        if (appWin.amount > 0) {
+            day = currentDate.getDate() - appWin.amount * 7;
+        }
+        else {
+            day = currentDate.getDate() - 6;
         }
     }
     else {
@@ -563,7 +587,6 @@ const getDifferenceSorted = (arr1, arr2) => {
     return result;
 }
 
-
 const generate8DigitsNumber = () => {
     return Math.floor(10000000 + Math.random() * 90000000)
 }
@@ -571,6 +594,11 @@ const generate8DigitsNumber = () => {
 function generateSecureToken() {
     return crypto.randomBytes(32).toString('hex');
     // מייצר מחרוזת אקראית באורך 64 תווים (למשל: 4f8a92b3c7...)
+}
+
+function generateRandomUsername() {
+    const randomNum = Math.floor(1000 + Math.random() * 9000);
+    return `user_${randomNum}`;
 }
 
 const checkAvaliablesHours = (avaApps, hour, hoursObj = null, includeMinute = false) => {
@@ -867,11 +895,62 @@ const generateSlotsPerDay = (date, startTime, endTime, breaks, intervalMinutes, 
             status: 'available'
         }
         // console.log(app)
-        slots.push(currentDate)
+        slots.push(app)
         current.setMinutes(current.getMinutes() + intervalMinutes);
     }
 
     return slots
+}
+
+const getPendingEmployeeConfigs = (date, shiftConfig, durationConfig, weekDayShift, intervalMinutes) => {
+
+    const configs = {
+        dayOfWeek: null,
+        startTime: null,
+        endTime: null,
+        breaks: null,
+        intervalMinutes: null,
+    }
+
+    let shift = null;
+    for (let i = 0; i < shiftConfig.length; i++) {
+        let configDate = DateTime.fromJSDate(shiftConfig[i].effectiveDate, { zone: 'Asia/Jerusalem' }).toISODate();
+        if (configDate <= date) {
+            shift = shiftConfig[i].configValue;
+        }
+        else break
+    }
+
+    if (shift) {
+        // configs.dayOfWeek = shift.dayOfWeek;
+        configs.startTime = shift.startTime;
+        configs.endTime = shift.endTime;
+        configs.breaks = shift.breaks;
+    }
+    else {
+        // configs.dayOfWeek = weekDayShift.dayOfWeek;
+        configs.startTime = weekDayShift.startTime;
+        configs.endTime = weekDayShift.endTime;
+        configs.breaks = weekDayShift.break;
+    }
+
+    let duration = null;
+    for (let i = 0; i < durationConfig.length; i++) {
+        let configDate = DateTime.fromJSDate(durationConfig[i].effectiveDate, { zone: 'Asia/Jerusalem' }).toISODate();
+        if (configDate <= date) {
+            duration = durationConfig[i].configValue;
+        }
+        else break
+    }
+
+    if (duration) {
+        configs.duration = duration.duration;
+    }
+    else {
+        configs.duration = intervalMinutes;
+    }
+
+    return configs;
 }
 
 const convertDateAndHourToUtcDate = (date, hour) => {
@@ -915,36 +994,36 @@ const getdifferenceSlots = (newSlots, oldSlots) => {
 }
 
 function validateAndSortDates(array) {
-  // 1. מיון מהיר של המערך לפי תאריך ההתחלה
-  const sorted = [...array].sort((a, b) => new Date(a.start) - new Date(b.start));
+    // 1. מיון מהיר של המערך לפי תאריך ההתחלה
+    const sorted = [...array].sort((a, b) => new Date(a.start) - new Date(b.start));
 
-  // 2. לולאה אחת שבודקת הכל
-  for (let i = 0; i < sorted.length; i++) {
-    const current = sorted[i];
-    const currentStart = new Date(current.start).getTime();
-    const currentEnd = new Date(current.end).getTime();
+    // 2. לולאה אחת שבודקת הכל
+    for (let i = 0; i < sorted.length; i++) {
+        const current = sorted[i];
+        const currentStart = new Date(current.start).getTime();
+        const currentEnd = new Date(current.end).getTime();
 
-    // בדיקה א': ולידציה פנימית של האובייקט (התחלה מול סוף)
-    if (currentStart >= currentEnd) {
-      throw new Error(`שגיאה באובייקט ${current.id}: תאריך ההתחלה לא יכול להיות זהה או גדול מתאריך הסוף.`);
+        // בדיקה א': ולידציה פנימית של האובייקט (התחלה מול סוף)
+        if (currentStart >= currentEnd) {
+            throw new Error(`שגיאה באובייקט ${current.id}: תאריך ההתחלה לא יכול להיות זהה או גדול מתאריך הסוף.`);
+        }
+
+        // בדיקה ב': ולידציה מול האיבר הבא במערך (חפיפות וכפילויות)
+        if (i < sorted.length - 1) {
+            const next = sorted[i + 1];
+            const nextStart = new Date(next.start).getTime();
+
+            if (currentEnd > nextStart) {
+                throw new Error(`נמצאה חפיפה: הסוף של אובייקט ${current.id} גדול מההתחלה של אובייקט ${next.id}.`);
+            }
+
+            if (currentStart === nextStart) {
+                throw new Error(`נמצאו תאריכי התחלה זהים בין אובייקט ${current.id} לאובייקט ${next.id}.`);
+            }
+        }
     }
 
-    // בדיקה ב': ולידציה מול האיבר הבא במערך (חפיפות וכפילויות)
-    if (i < sorted.length - 1) {
-      const next = sorted[i + 1];
-      const nextStart = new Date(next.start).getTime();
-
-      if (currentEnd > nextStart) {
-        throw new Error(`נמצאה חפיפה: הסוף של אובייקט ${current.id} גדול מההתחלה של אובייקט ${next.id}.`);
-      }
-      
-      if (currentStart === nextStart) {
-        throw new Error(`נמצאו תאריכי התחלה זהים בין אובייקט ${current.id} לאובייקט ${next.id}.`);
-      }
-    }
-  }
-
-  return sorted;
+    return sorted;
 }
 
 module.exports = {
@@ -957,6 +1036,7 @@ module.exports = {
     checkEmployeesAppointmentWindow,
     checkdistantAppointmentWindow,
     checkDistantAppWinPerDate,
+    checkDistantAppWinPerDateBackwards,
     checkDateForRestDay,
     allAvaliableApponintments,
     allAvaliableApponintments2,
@@ -965,6 +1045,7 @@ module.exports = {
     getDifferenceSorted,
     generate8DigitsNumber,
     generateSecureToken,
+    generateRandomUsername,
     checkAvaliablesHours,
     convertNumbersToHour,
     messageReturnMenu,
@@ -981,5 +1062,6 @@ module.exports = {
     generateSlotsPerDay,
     getdifferenceSlots,
     convertDateAndHourToUtcDate,
-    validateAndSortDates
+    validateAndSortDates,
+    getPendingEmployeeConfigs
 }
