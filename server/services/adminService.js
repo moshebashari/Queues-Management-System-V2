@@ -1,6 +1,8 @@
 const { fn, col } = require('sequelize');
 const { BusinessShop, BusinessSettings, User, Employee, Shift, Break, EmployeeCofigs, sequelize } = require('../models');
 const { generateSecureToken } = require('../utils/utils');
+const bcrypt = require('bcrypt');
+
 
 const changeBusinessDetails = async (businessId, updateData) => {
     const t = await sequelize.transaction();
@@ -126,7 +128,7 @@ const createNewEmployee = async (businessId, employee) => {
             employeeResults.shifts = employeeShifts;
 
             const shifsIdAndDayOfWeek = await Shift.findAll({
-                where: {employeeId: employeeData.id},
+                where: { employeeId: employeeData.id },
                 attributes: ['shift_id', 'day_of_week'],
                 transaction: t
             })
@@ -134,7 +136,7 @@ const createNewEmployee = async (businessId, employee) => {
             if (breaks) {
                 breaks.forEach(b => {
                     b.employeeId = employeeData.id;
-                    b.shiftId = shifsIdAndDayOfWeek.find(shift => {shift.day_of_week === b.dayOfWeek}).shiftId
+                    b.shiftId = shifsIdAndDayOfWeek.find(shift => { shift.day_of_week === b.dayOfWeek }).shiftId
                 });
                 const employeeBreaks = await Break.bulkCreate(breaks, { transaction: t });
                 employeeResults.breaks = employeeBreaks;
@@ -157,9 +159,44 @@ const createNewEmployee = async (businessId, employee) => {
     }
 }
 
+const createNewBusiness = async (businessData) => {
+    const { businessDetails, adminData } = businessData;
+    adminData.role = 'admin';
+
+    const saltRounds = 10;
+    const hashPassword = await bcrypt.hash(adminData.password, saltRounds);
+    adminData.password = hashPassword;
+    const t = await sequelize.transaction();
+
+    try {
+        const adminUser = await User.create(adminData, { transaction: t });
+
+        await adminUser.reload({ transaction: t });
+        const adminRow = adminUser.get({ plain: true });
+
+        businessData.ownerUserId = adminRow.id;
+
+        const business = await BusinessShop.create(businessDetails, { transaction: t });
+        await business.reload();
+
+        const businessRow = business.get({ plain: true });
+
+        await User.update({ businessId: businessRow.id }, {
+            where: { id: adminUser.id },
+            transaction: t
+        })
+        await t.commit();
+        return { success: true, message: "העסק נפתח בהצלחה", data: { adminDetails: adminRow, businessDetails: businessRow } };
+    } catch (err) {
+        await t.rollback();
+        throw err
+    }
+}
+
 
 module.exports = {
     changeBusinessDetails,
     changeBusinessSettings,
-    createNewEmployee
+    createNewEmployee,
+    createNewBusiness
 }

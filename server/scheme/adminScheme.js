@@ -1,14 +1,23 @@
 const { z } = require('zod');
+const { name, phoneNumber, uuid, username, password, dayOfWeek, timeScheme, bookingWindow } = require('./globalScheme');
 
-const uuid = z.uuidv4("מזהה לא תקין");
+
+// const uuid = z.uuidv4("מזהה לא תקין");
+
+// const phoneNumber = z.preprocess(
+//     (val) => (typeof val === "string" ? val.replace(/[-\s]/g, "") : val),
+//     z.string().regex(/^05\d{8}$/, "מספר טלפון לא תקין")
+// );
 
 const businessDetailsBody = z.object({
-    name: z.string().trim(),
-    ownerName: z.string().trim(),
-    ivrPhone: z.preprocess(
-        (val) => (typeof val === "string" ? val.replace(/[-\s]/g, "") : val),
-        z.string().regex(/^05\d{8}$/, "מספר טלפון לא תקין")),
-    address: z.string().trim()
+    name: name,
+    ownerUserId: z.int(),
+    ivrPhone: phoneNumber,
+    contactPhone: phoneNumber,
+    city: z.string().trim(),
+    address: z.string().trim(),
+    startTime: timeScheme,
+    endTime: timeScheme,
 })
 
 const businessSettingsBody = z.object({
@@ -16,21 +25,17 @@ const businessSettingsBody = z.object({
     notificationChannel: z.array(z.string().trim())
 })
 
-const phoneNumber = z.preprocess(
-    (val) => (typeof val === "string" ? val.replace(/[-\s]/g, "") : val),
-    z.string().regex(/^05\d{8}$/, "מספר טלפון לא תקין")
-);
 
-const timeScheme = z.iso.time({
-    precision: 0, // מחייב פורמט מדויק של HH:MM:SS (ללא מילישניות)
-    error: "פורמט שעה לא תקין, נדרש HH:MM:SS (למשל 09:00:00)",
-});
+// const timeScheme = z.iso.time({
+//     precision: 0, // מחייב פורמט מדויק של HH:MM:SS (ללא מילישניות)
+//     error: "פורמט שעה לא תקין, נדרש HH:MM:SS (למשל 09:00:00)",
+// });
 
-const dayOfWeek = z
-    .number({ error: "יום בשבוע חייב להיות מספר" })
-    .int("יום בשבוע חייב להיות מספר שלם")
-    .min(0, "הערך המינימלי הוא 0")
-    .max(6, "הערך המקסימלי הוא 6");
+// const dayOfWeek = z
+//     .number({ error: "יום בשבוע חייב להיות מספר" })
+//     .int("יום בשבוע חייב להיות מספר שלם")
+//     .min(0, "הערך המינימלי הוא 0")
+//     .max(6, "הערך המקסימלי הוא 6");
 
 
 //--------------------------------- סכמות -----------------------------------//
@@ -75,21 +80,14 @@ const createEmployeeScheme = z.object({
     }),
     body: z.object({
         userData: z.object({
-            fullName: z.string({ error: "שם מלא הוא שדה חובה" }).min(2, "שם מלא חייב להכיל לפחות 2 תווים"),
+            fullName: name,
             phoneNumber: phoneNumber,
-            username: z.preprocess(
-                (val) => (typeof val === "string" && val.trim() === "") || val === null ? undefined : val,
-                z.string()
-                    .trim()
-                    .min(2, "שם משתמש קצר מדי")
-                    .refine((val) => !val.startsWith("user_"), {
-                        message: "שם משתמש לא יכול להתחיל ב-user_",
-                    }))
-                .optional(),
-            password: z.string().min(4, "סיסמה חייבת להכיל לפחות 4 תווים").optional(),
+            username: username,
+            role: z.enum(['employee', 'admin']).default('employee'),
+            password: password
         }),
         empData: z.object({
-            name: z.string({ error: "שם הוא שדה חובה" }).min(2, "שם חייב להכיל לפחות 2 תווים"),
+            name: name,
             contactPhone: phoneNumber.optional(),
         }),
         shifts: z.array(z.object({
@@ -110,10 +108,7 @@ const createEmployeeScheme = z.object({
         })).optional(),
         configs: z.object({
             appointmentDuration: z.int("משך תור להיות מספר שלם"),
-            bookingWindow: z.object({
-                amount: z.int("כמות היחידות להיות מספר שלם").min(0, "הערך המינימלי הוא 0"),
-                unit: z.enum(['week', 'month', 'year'])
-            })
+            bookingWindow: bookingWindow,
         }).optional(),
     }).superRefine((data, ctx) => {
         if (!data.breaks) return;
@@ -157,10 +152,25 @@ const createEmployeeScheme = z.object({
     }),
 })
 
+const createBusinessScheme = z.object({
+    businessDetails: z.object({
+        name: name,
+        contactPhone: phoneNumber.optional(),
+        address: z.string().trim().optional()
+    }),
+    adminData: z.object({
+        fullName: name,
+        phoneNumber: phoneNumber,
+        username: username,
+        password: password,
+    })
+})
+
 module.exports = {
     businessDetailsScheme,
     updateBusinessDetalisScheme,
     businessSettingsScheme,
     updateBusinessSettingsScheme,
-    createEmployeeScheme
+    createEmployeeScheme,
+    createBusinessScheme
 }

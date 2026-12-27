@@ -12,7 +12,7 @@ module.exports = (s, DataTypes) => {
         },
         businessId: {
             type: DataTypes.INTEGER,
-            allowNull: false,
+            allowNull: true,
             references: {
                 model: 'business_shops',
                 key: 'id'
@@ -51,11 +51,6 @@ module.exports = (s, DataTypes) => {
         password: {
             allowNull: true,
             type: DataTypes.STRING,
-            set(value) {
-                const saltRounds = 10;
-                const hashedPassword = bcrypt.hashSync(value, saltRounds);
-                this.setDataValue('password', hashedPassword);
-            }
         },
         inviteToken: {
             allowNull: true,
@@ -100,11 +95,12 @@ module.exports = (s, DataTypes) => {
     })
 
     User.associate = (models) => {
-        User.belongsTo(models.BusinessShop, { as: 'businessShop', foreignKey: 'business_id' });
+        User.belongsTo(models.BusinessShop, { as: 'businessShops', foreignKey: 'business_id' });
         User.hasMany(models.Appointment, { as: 'appointment', foreignKey: 'user_id', targetKey: 'id' });
         User.hasMany(models.EmployeeBlockage, { as: 'employeeBlockage', foreignKey: 'user_id', targetKey: 'id' });
         User.hasOne(models.Permissions, { as: 'permissions', foreignKey: 'user_id', targetKey: 'id' });
         User.hasOne(models.Employee, { as: 'employee', foreignKey: 'id', targetKey: 'id' });
+        User.hasOne(models.BusinessShop, { as: 'businessShop', foreignKey: 'owner_user_id', targetKey: 'id' });
     }
 
     return User

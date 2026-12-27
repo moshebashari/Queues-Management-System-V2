@@ -1,38 +1,39 @@
 const { z } = require('zod');
+const { uuid, name, phoneNumber, username, password, token } = require('./globalScheme');
 
-const phoneNumber = z.preprocess(
-    (val) => (typeof val === "string" ? val.replace(/[-\s]/g, "") : val),
-    z.string().regex(/^05\d{8}$/, "מספר טלפון לא תקין")
-);
+// const phoneNumber = z.preprocess(
+//     (val) => (typeof val === "string" ? val.replace(/[-\s]/g, "") : val),
+//     z.string().regex(/^05\d{8}$/, "מספר טלפון לא תקין")
+// );
 
-const username = z.preprocess(
-    (val) => (typeof val === "string" && val.trim() === "") || val === null ? undefined : val,
-    z.string()
-        .trim()
-        .min(2, "שם משתמש קצר מדי")
-        .refine((val) => !val.startsWith("user_"), {
-            message: "שם משתמש לא יכול להתחיל ב-user_",
-        })
-        .optional()
-);
+// const username = z.preprocess(
+//     (val) => (typeof val === "string" && val.trim() === "") || val === null ? undefined : val,
+//     z.string()
+//         .trim()
+//         .min(2, "שם משתמש קצר מדי")
+//         .refine((val) => !val.startsWith("user_"), {
+//             message: "שם משתמש לא יכול להתחיל ב-user_",
+//         })
+//         .optional()
+// );
 
-const password = z.string().min(4, "סיסמה חייבת להכיל לפחות 4 תווים");
+// const password = z.string().min(4, "סיסמה חייבת להכיל לפחות 4 תווים");
 
-const inviteToken = z.hex({
-    error: (issue) =>
-        issue.input === undefined ? "חסר טוקן" : "טוקן לא תקין",
-}).length(64, "טוקן לא תקין")
+// const inviteToken = z.hex({
+//     error: (issue) =>
+//         issue.input === undefined ? "חסר טוקן" : "טוקן לא תקין",
+// }).length(64, "טוקן לא תקין")
 
 
 //--------------------------------- סכמות -----------------------------------//
 
 const signupScheme = z.object({
     params: z.object({
-        uuid: z.uuidv4("מזהה לא תקין")
+        uuid: uuid
     }),
 
     body: z.object({
-        fullName: z.string({ error: "שם מלא הוא שדה חובה" }).min(2, "שם מלא חייב להכיל לפחות 2 תווים"),
+        fullName: name,
         phoneNumber: phoneNumber,
         username: username,
         password: password,
@@ -41,7 +42,7 @@ const signupScheme = z.object({
 
 const loginScheme = z.object({
     params: z.object({
-        uuid: z.uuidv4("מזהה לא תקין")
+        uuid: uuid
     }),
     body: z.object({
         phoneNumber: phoneNumber.optional(),
@@ -53,12 +54,12 @@ const loginScheme = z.object({
 });
 
 const inviteTokenScheme = z.object({
-    inviteToken: inviteToken
+    inviteToken: token
 })
 
 const activeAccountScheme = z.object({
     query: z.object({
-        inviteToken: inviteToken
+        inviteToken: token
     }),
     body: z.object({
         username: username,

@@ -1,5 +1,6 @@
-const { changeBusinessDetails, changeBusinessSettings, createNewEmployee } = require("../services/adminService");
+const { changeBusinessDetails, changeBusinessSettings, createNewEmployee, createNewBusiness } = require("../services/adminService");
 const { getBusinessByUUID } = require("../utils/DBFanctionsIVR");
+const jwt = require('jsonwebtoken');
 
 
 
@@ -13,9 +14,9 @@ const updateBusinessDetails = async (req, res) => {
         if (!businessId) {
             return res.status(403).json({ message: "העסק לא נמצא" })
         }
-        const resutls = await changeBusinessDetails(businessId, updateData)
+        const results = await changeBusinessDetails(businessId, updateData)
 
-        return res.status(200).json(resutls)
+        return res.status(200).json(results)
     } catch (err) {
         const statusCode = err.statusCode ? err.statusCode : 500;
         return res.status(statusCode).json(err.message)
@@ -60,10 +61,33 @@ const createEmployee = async (req, res) => {
     }
 }
 
+const createBusiness = async (req, res) => {
+    const businessData = req.body;
+
+    try {
+        const results = await createNewBusiness(businessData);
+        const adminDetails = results.adminDetails;
+        const payload = {
+            id: adminDetails.id,
+            username: adminDetails.username,
+            fullName: adminDetails.fullName,
+            role: adminDetails.role
+        }
+        const token = jwt.sign(
+            payload,
+            process.env.JWT_SECRET,
+            { expiresIn: '24h' }
+        )
+        return res.status(200).json({ resutls: results, token: token });
+    } catch (err) {
+        return res.status(500).json({ message: err.message })
+    }
+}
 
 
 module.exports = {
     updateBusinessDetails,
     updateBusinessSettings,
-    createEmployee
+    createEmployee,
+    createBusiness
 }

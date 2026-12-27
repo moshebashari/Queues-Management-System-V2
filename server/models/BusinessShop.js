@@ -18,9 +18,20 @@ module.exports = (s, DataTypes) => {
             unique: true,
             type: DataTypes.STRING
         },
-        ownerName: {
+        ownerUserId: {
+            type: DataTypes.INTEGER,
             allowNull: false,
-            type: DataTypes.STRING,
+            references: {
+                model: 'users',
+                key: 'id'
+            },
+            onUpdate: 'CASCADE',
+            onDelete: 'CASCADE',
+        },
+        contactPhone: {
+            allowNull: false,
+            unique: true,
+            type: DataTypes.STRING(10),
         },
         whatsappPhone: {
             type: DataTypes.STRING(10),
@@ -28,9 +39,19 @@ module.exports = (s, DataTypes) => {
         ivrPhone: {
             type: DataTypes.STRING(10),
         },
+        city: {
+            allowNull: false,
+            type: DataTypes.STRING,
+        },
         address: {
             allowNull: false,
             type: DataTypes.STRING,
+        },
+        startTime: {
+            type: DataTypes.TIME,
+        },
+        endTime: {
+            type: DataTypes.TIME
         }
 
     }, {
@@ -47,10 +68,11 @@ module.exports = (s, DataTypes) => {
 
     BusinessShop.associate = (models) => {
         BusinessShop.hasMany(models.Employee, { as: 'employee', foreignKey: 'business_id', targetKey: 'id' });
-        BusinessShop.hasMany(models.User, { as: 'user', foreignKey: 'business_id', targetKey: 'id' });
+        BusinessShop.hasMany(models.User, { as: 'users', foreignKey: 'business_id', targetKey: 'id' });
         BusinessShop.hasMany(models.Shift, { as: 'shift', foreignKey: 'business_id', targetKey: 'id' });
         BusinessShop.hasMany(models.Appointment, { as: 'appointment', foreignKey: 'business_id', targetKey: 'id' });
         BusinessShop.hasOne(models.BusinessSettings, { as: 'businessSettings', foreignKey: 'business_id', targetKey: 'id' })
+        BusinessShop.belongsTo(models.User, { as: 'user', foreignKey: 'owner_user_id' })
     }
 
     return BusinessShop;

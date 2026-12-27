@@ -1,21 +1,16 @@
 const { z } = require('zod');
+const { dayOfWeek, timeScheme, bookingWindow, name, phoneNumber } = require('./globalScheme');
 
 
 const querySchema = z.object({
-    employeeId: z.coerce.int()
+    employeeId: z.coerce.number()
 });
 
-const timeScheme = z.iso.time({
-    precision: 0, // מחייב פורמט מדויק של HH:MM:SS (ללא מילישניות)
-    error: "פורמט שעה לא תקין, נדרש HH:MM:SS (למשל 09:00:00)",
-});
+const forceRemove = z.boolean({ error: "ערך לא תקין" }).default(false);
+
 
 const changeShiftHoursBody = z.object({
-    dayOfWeek: z
-        .number({ error: "יום בשבוע חייב להיות מספר" })
-        .int("יום בשבוע חייב להיות מספר שלם")
-        .min(0, "הערך המינימלי הוא 0")
-        .max(6, "הערך המקסימלי הוא 6"),
+    dayOfWeek: dayOfWeek,
     startTime: timeScheme,
     endTime: timeScheme,
     breaks: z.array(z.object({
@@ -35,10 +30,7 @@ const changeAppDurBody = z.object({
 })
 
 const changeBookingWindow = z.object({
-    bookingWindow: z.object({
-        amount: z.int("כמות היחידות להיות מספר שלם").min(0, "הערך המינימלי הוא 0"),
-        unit: z.enum(['week', 'month', 'year'])
-    })
+    bookingWindow: bookingWindow
 })
 
 //--------------------------------- סכמות -----------------------------------//
@@ -52,7 +44,7 @@ const checkShiftHoursConflictsScheme = z.object({
 const changeShiftHoursScheme = z.object({
     query: querySchema,
     body: changeShiftHoursBody.extend({
-        forceRemove: z.boolean({ error: "ערך לא תקין" }).default(false),
+        forceRemove: forceRemove,
     })
 })
 
@@ -62,11 +54,9 @@ const checkAppDurConfilctsScheme = z.object({
 })
 
 const changeAppDurScheme = z.object({
-    query: z.object({
-        employeeId: z.coerce.int()
-    }),
+    query: querySchema,
     body: changeAppDurBody.extend({
-        forceRemove: z.boolean({ error: "ערך לא תקין" }).default(false),
+        forceRemove: forceRemove,
     })
 })
 
@@ -78,7 +68,7 @@ const checkBookingWindowConfilctsScheme = z.object({
 const changeBookingWindowScheme = z.object({
     query: querySchema,
     body: changeBookingWindow.extend({
-        forceRemove: z.boolean({ error: "ערך לא תקין" }).default(false),
+        forceRemove: forceRemove,
     })
 })
 
@@ -86,10 +76,8 @@ const changeEmployeeDetalisScheme = z.object({
     query: querySchema,
     body: z.object({
         employeeCode: z.int({ error: "קוד ספר חייב להיות מספר" }),
-        name: z.string({ error: "שם הוא שדה חובה" }).min(2, "שם חייב להכיל לפחות 2 תווים"),
-        contactPhone: z.preprocess(
-            (val) => (typeof val === "string" ? val.replace(/[-\s]/g, "") : val),
-            z.string().regex(/^05\d{8}$/, "מספר טלפון לא תקין")),
+        name: name,
+        contactPhone: phoneNumber,
     }).partial().refine(
         (data) => Object.values(data).some((value) => value !== undefined),
         {

@@ -50,7 +50,7 @@ const loginFunc = async (businessId, identification, password) => {
         throw error
     }
 
-    return { id: user.id, userName: user.userName, fullName: user.fullName, role: user.role };
+    return { id: user.id, username: user.username, fullName: user.fullName, role: user.role };
 }
 
 const verifyInviteToken = async (inviteToken) => {

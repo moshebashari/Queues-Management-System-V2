@@ -1,3 +1,5 @@
+const { z } = require("zod");
+
 
 const validate = (scheme) => (req, res, next) => {
     const result = scheme.safeParse({

@@ -33,7 +33,7 @@ const PORT = 3000;
 const app = express();
 
 app.use(express.json());
-app.use(HomePageRoutes);
+app.use('/api/home', HomePageRoutes);
 app.use('/api/appointments', AppointmentRoutes);
 app.use('/api/employee', EmployeeRoutes)
 app.use('/api/user', UserRoutes)

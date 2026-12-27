@@ -7,24 +7,28 @@ const homePage = async (req, res) => {
     try {
         const businesses = await BusinessShop.findAll({
             raw: true,
-            attributes : ['uuid', 'id', 'name'],
-            where : {
-                id : {[Op.ne] : -1}
-            }
+            attributes: ['uuid', 'id', 'name', 'city', 'start_time', 'end_time'],
+            where: {
+                id: { [Op.ne]: -1 }
+            },
         })
 
-        console.log(businesses);
-        if (businesses) res.send(businesses);
+        // console.log(businesses);
+        if (businesses) res.send({
+            title: 'דף הבית',
+            message: 'הנתונים הגיעו מהשרת',
+            data: businesses
+        });
         else null
 
-    }catch (err) {
+    } catch (err) {
         console.log(err);
     }
 }
 
 const businessHomePage = async (req, res) => {
-    
-    const {employeeId, year, month, hebrewDate = false} = req.body;
+
+    const { employeeId, year, month, hebrewDate = false } = req.body;
 
     const holidayDates = allJewishHolidaysPerMonth(year, month, hebrewDate);
     const holidayDatesArr = holidayDates.map(row => {
@@ -111,15 +115,15 @@ const dailyAppointmentsPage = async (req, res) => {
     }
     else if (userRole === 'employee' && !canManageOthers) {
         whereClause[Op.or] = [
-                    { employeeId: currentUserId }, // כל התורים שלו (תפוסים + פנויים)
-                    {
-                        [Op.and]: [
-                            {employeeId: { [Op.ne]: currentUserId },},
-                            {[Op.or] : status}
-                        ]
-                        
-                    }
+            { employeeId: currentUserId }, // כל התורים שלו (תפוסים + פנויים)
+            {
+                [Op.and]: [
+                    { employeeId: { [Op.ne]: currentUserId }, },
+                    { [Op.or]: status }
                 ]
+
+            }
+        ]
     }
 
     try {
