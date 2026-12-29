@@ -1,9 +1,12 @@
-import { Flex, Layout, Typography } from "antd";
+import { Flex, Grid, Layout, Typography } from "antd";
 const { Content } = Layout;
 const { Title } = Typography;
 import { useEffect, useState, useMemo } from "react";
 import HeaderP from "../components/Header/Header";
 import ListCard from "../components/ListCard/ListCard";
+import Search from "../components/Search/Search";
+
+const { useBreakpoint } = Grid;
 
 export default function HomePgae() {
     const [data, setData] = useState({ data: [] });
@@ -13,6 +16,9 @@ export default function HomePgae() {
     const [city, setCity] = useState('כל הערים');
 
     const list = Array.isArray(data?.data) ? data.data : [];
+
+    const screens = useBreakpoint();
+    const isMobile = !screens.md; // קטן מ-768px
 
     const cities = useMemo(
         () => ['כל הערים', ...new Set(list.map((b) => b.city).filter(Boolean))],
@@ -73,13 +79,19 @@ export default function HomePgae() {
     }, []);
     if (loading) return <p>טוען...</p>
     if (error) return <p>{error}</p>
-    console.log({ data, list, cities, loading, error });
     return (
         <Layout style={{ minHeight: '100vh' }}>
             <HeaderP title="פורטל המספרות" searchPlaceHolder="חפש מספרה או עיר..." searchOptions={cities} allSearchText="כל הערים" search={search} setSearch={setSearch} option={city} setOption={setCity} />
+            {/* {isMobile ?
+                <div style={{backgroundColor: '#fbf8f3', padding: '5px 16px 5px 16px', borderBlock: '1px solid #d9d9d9'}}>
+                    <Search search={search} setSearch={setSearch} searchPlaceHolder="חפש מספרה או עיר..." /> 
+                </div> : <></>
+            } */}
             <Content style={{ maxWidth: 920, width: '100%', margin: '0 auto', padding: '24px 16px' }}>
-                <Title level={3} style={{ marginTop: 0 }}>כל המספרות במקום אחד</Title>
                 <Flex vertical gap={12}>
+                    {!isMobile ?
+                        <Title level={3} style={{ marginTop: 0, alignSelf: 'flex-start' }}>כל המספרות במקום אחד</Title> : <></>
+                    }
                     {filtered.map((shop) => (
                         <ListCard key={shop.id}
                             size="small"
@@ -87,7 +99,7 @@ export default function HomePgae() {
                             city={shop.city}
                             uuid={shop.uuid}
                             hours={`${shop.start_time?.slice(0, 5) ?? "--:--"} - ${shop.end_time?.slice(0, 5) ?? "--:--"}`}
-                            isOpen={ israelTime >= shop.start_time && israelTime < shop.end_time } />
+                            isOpen={israelTime >= shop.start_time && israelTime < shop.end_time} />
                     ))}
                 </Flex>
             </Content>
